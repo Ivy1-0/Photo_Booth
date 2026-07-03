@@ -25,6 +25,7 @@
       --brass-line: rgba(200,161,92,0.28);
       --ok: #9caf88;
       --shadow: rgba(0,0,0,0.6);
+      --error: #e74c3c;
     }
     html, body { height: 100%; }
     body {
@@ -191,6 +192,10 @@
       background: var(--ok);
       box-shadow: 0 0 0 4px rgba(156,175,136,0.2);
       animation: pulseDot 1.8s ease-in-out infinite;
+    }
+    .status.error .dot {
+      background: var(--error);
+      box-shadow: 0 0 0 4px rgba(231,76,60,0.2);
     }
     @keyframes pulseDot {
       0%, 100% { box-shadow: 0 0 0 4px rgba(156,175,136,0.2); }
@@ -379,6 +384,13 @@
       text-align: center;
       opacity: 0.7;
     }
+    .connection-hint {
+      font-size: 0.7rem;
+      color: var(--brass-dim);
+      text-align: center;
+      padding: 0.3rem;
+      opacity: 0.8;
+    }
     @media (max-width: 480px) {
       .masthead h1 { font-size: 1.3rem; }
       .connect-row { flex-direction: column; align-items: stretch; }
@@ -409,6 +421,7 @@
     </div>
     <div class="code-display" id="codeDisplay"></div>
     <div class="status" id="statusMsg"><span class="dot"></span><span class="statustext">Generate a code or enter one to connect</span></div>
+    <div class="connection-hint" id="connectionHint">💡 Both users must use the same code</div>
   </div>
 
   <div class="booth" id="boothContainer">
@@ -436,8 +449,6 @@
   </div>
   <div class="footnote">Studio session · saved locally · no upload</div>
 </div>
-<script src="https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js">
-</script>
 <script>
   (function() {
     "use strict";
@@ -459,6 +470,7 @@
     const statusText = statusMsg.querySelector('.statustext');
     const codeDisplay = document.getElementById('codeDisplay');
     const idleNote = document.getElementById('idleNote');
+    const connectionHint = document.getElementById('connectionHint');
 
     const WIDTH = 1176, HEIGHT = 1470, HALF = HEIGHT / 2;
     const RING_LEN = 126;
@@ -472,15 +484,19 @@
     let isHost = false;
     let peerConn = null;
     let currentRoomCode = '';
+    let connectionAttempts = 0;
+    let isConnecting = false;
 
-    function setStatus(text, live) {
+    function setStatus(text, type) {
       statusText.textContent = text;
-      statusMsg.classList.toggle('live', !!live);
+      statusMsg.classList.remove('live', 'error');
+      if (type === 'live') statusMsg.classList.add('live');
+      else if (type === 'error') statusMsg.classList.add('error');
     }
 
     function setupCamera() {
       navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: "user" },
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
         audio: false
       })
       .then(stream => {
@@ -494,14 +510,14 @@
         takeBtn.disabled = !connected;
         if (connected) takeBtn.textContent = 'Capture first frame';
         idleNote.style.display = 'none';
-        setStatus('Camera ready' + (connected ? ' · connected' : ''), connected);
+        setStatus('Camera ready' + (connected ? ' · connected' : ''), 'live');
       })
       .catch(err => {
-        idleNote.textContent = 'Camera access needed';
-        console.warn(err);
+        idleNote.textContent = '📷 Camera access needed. Click allow when prompted.';
+        console.warn('Camera error:', err);
         cameraReady = true;
         takeBtn.disabled = !connected;
-        setStatus('Camera unavailable', false);
+        setStatus('Camera unavailable - please allow camera access', 'error');
       });
     }
 
@@ -550,7 +566,10 @@
     }
 
     function capturePhoto() {
-      if (!cameraReady || photoStage >= 2 || !connected) return;
+      if (!cameraReady || photoStage >= 2 || !connected) {
+        if (!connected) setStatus('Wait for connection to partner', 'error');
+        return;
+      }
       fireFlash();
       const yOffset = photoStage === 0 ? 0 : HALF;
       const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
@@ -573,7 +592,7 @@
         takeBtn.disabled = false;
         takeBtn.textContent = 'Capture second frame';
         sendMessage({ type: 'stage', stage: 1 });
-        setStatus('First frame captured · capture second', true);
+        setStatus('First frame captured · capture second', 'live');
       } else if (photoStage === 2) {
         finalizePhotoStrip();
         sendMessage({ type: 'done' });
@@ -591,7 +610,7 @@
       downloadBtn.disabled = false;
       try { localStorage.setItem('photoStrip', canvas.toDataURL('image/png')); } catch(e) {}
       partnerPreview.style.display = 'none';
-      setStatus('Strip ready — download', true);
+      setStatus('Strip ready — download', 'live');
     }
 
     function drawStudioFrame(context, w, h) {
@@ -653,94 +672,198 @@
       return code;
     }
 
+    function cleanupPeer() {
+      if (myPeer) {
+        try {
+          myPeer.destroy();
+        } catch(e) {}
+        myPeer = null;
+      }
+      if (peerConn) {
+        try {
+          peerConn.close();
+        } catch(e) {}
+        peerConn = null;
+      }
+      connected = false;
+      isHost = false;
+      partnerPeerId = null;
+      partnerStream = null;
+      partnerPreview.style.display = 'none';
+      isConnecting = false;
+    }
+
     function connectToRoom(code) {
       if (!code || code.trim() === '') {
-        setStatus('Please enter or generate a code', false);
+        setStatus('Please enter or generate a code', 'error');
         return;
       }
+      
+      if (isConnecting) {
+        setStatus('Already connecting...', 'error');
+        return;
+      }
+
+      cleanupPeer();
+      
       const roomCode = code.trim().toUpperCase();
       currentRoomCode = roomCode;
       roomInput.value = roomCode;
-      if (myPeer) { myPeer.destroy(); myPeer = null; }
       connected = false;
-      partnerStream = null;
       partnerPreview.style.display = 'none';
-      setStatus('Connecting…', false);
+      setStatus('Connecting...', 'error');
       codeDisplay.style.display = 'none';
       takeBtn.disabled = true;
-      const randomSuffix = Math.random().toString(36).substring(2, 6);
+      isConnecting = true;
+      connectionAttempts++;
+      
+      const randomSuffix = Math.random().toString(36).substring(2, 8);
       const myId = 'pb-' + roomCode + '-' + randomSuffix;
-      myPeer = new Peer(myId, {
-        debug: 0,
-        config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
-      });
+      
+      try {
+        myPeer = new Peer(myId, {
+          debug: 0,
+          config: { 
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:stun2.l.google.com:19302' }
+            ] 
+          }
+        });
+      } catch(e) {
+        setStatus('Failed to create connection: ' + e.message, 'error');
+        isConnecting = false;
+        return;
+      }
+
+      let isHosting = false;
+      let connectionEstablished = false;
+
       myPeer.on('open', (id) => {
-        setStatus('Network ready', false);
+        setStatus('Network ready - looking for partner...', 'error');
         const hostId = 'pb-host-' + roomCode;
-        const conn = myPeer.connect(hostId, { reliable: true });
-        let hostFound = false;
-        conn.on('open', () => {
-          hostFound = true;
-          isHost = false;
-          partnerPeerId = hostId;
-          peerConn = conn;
-          onConnected(conn);
-          setStatus('Connected as guest', true);
-        });
-        conn.on('error', (err) => {
-          if (!hostFound) {
-            isHost = true;
-            setStatus(`Hosting room "${roomCode}" — share code`, false);
-            codeDisplay.textContent = roomCode;
-            codeDisplay.style.display = 'block';
-            myPeer.on('connection', (incomingConn) => {
-              if (incomingConn.peer === partnerPeerId) return;
-              partnerPeerId = incomingConn.peer;
-              peerConn = incomingConn;
-              onConnected(incomingConn);
-              setStatus('Partner joined', true);
-            });
-            myPeer.on('call', (call) => {
-              if (partnerStream) { call.answer(partnerStream); }
-              else { window._pendingCall = call; }
-            });
+        
+        // Try to connect as guest first
+        try {
+          const conn = myPeer.connect(hostId, { reliable: true });
+          conn.on('open', () => {
+            if (!connectionEstablished) {
+              connectionEstablished = true;
+              isHosting = false;
+              isHost = false;
+              partnerPeerId = hostId;
+              peerConn = conn;
+              onConnected(conn);
+              setStatus('Connected as guest ✅', 'live');
+              isConnecting = false;
+            }
+          });
+          conn.on('error', (err) => {
+            if (!connectionEstablished && !isHosting) {
+              // Connection failed, try hosting
+              tryHosting();
+            }
+          });
+          // Set a timeout for connection attempt
+          setTimeout(() => {
+            if (!connectionEstablished && !isHosting) {
+              tryHosting();
+            }
+          }, 3000);
+        } catch(e) {
+          if (!connectionEstablished && !isHosting) {
+            tryHosting();
           }
+        }
+      });
+
+      function tryHosting() {
+        if (connectionEstablished || isHosting) return;
+        isHosting = true;
+        isHost = true;
+        setStatus(`Hosting room "${roomCode}" — share code`, 'error');
+        codeDisplay.textContent = roomCode;
+        codeDisplay.style.display = 'block';
+        connectionHint.textContent = '📤 Share this code with your partner!';
+        
+        // Wait for incoming connections
+        myPeer.on('connection', (incomingConn) => {
+          if (connectionEstablished) {
+            try { incomingConn.close(); } catch(e) {}
+            return;
+          }
+          if (incomingConn.peer === partnerPeerId) return;
+          partnerPeerId = incomingConn.peer;
+          peerConn = incomingConn;
+          onConnected(incomingConn);
+          setStatus('Partner joined ✅', 'live');
+          connectionEstablished = true;
+          isConnecting = false;
+          connectionHint.textContent = '✅ Connected! Start taking photos!';
         });
+
+        // Handle incoming calls for video
         myPeer.on('call', (call) => {
-          if (partnerStream) { call.answer(partnerStream); }
-          else { window._pendingCall = call; }
-        });
-        setTimeout(() => {
-          if (!hostFound && !isHost) {
-            isHost = true;
-            setStatus(`Hosting room "${roomCode}" — share code`, false);
-            codeDisplay.textContent = roomCode;
-            codeDisplay.style.display = 'block';
-            myPeer.on('connection', (incomingConn) => {
-              if (incomingConn.peer === partnerPeerId) return;
-              partnerPeerId = incomingConn.peer;
-              peerConn = incomingConn;
-              onConnected(incomingConn);
-              setStatus('Partner joined', true);
-            });
-            myPeer.on('call', (call) => {
-              if (partnerStream) { call.answer(partnerStream); }
-              else { window._pendingCall = call; }
-            });
+          if (partnerStream) {
+            try { call.answer(partnerStream); } catch(e) {}
+          } else {
+            window._pendingCall = call;
           }
-        }, 4000);
-      });
+        });
+
+        // Timeout for hosting
+        setTimeout(() => {
+          if (!connectionEstablished) {
+            setStatus('Waiting for partner to join...', 'error');
+            connectionHint.textContent = '⏳ Waiting for partner to enter the code';
+          }
+        }, 2000);
+      }
+
       myPeer.on('error', (err) => {
-        setStatus('Error: ' + err.message, false);
         console.warn('Peer error:', err);
+        if (!connectionEstablished) {
+          setStatus('Error: ' + err.message, 'error');
+          if (err.message.includes('ID taken')) {
+            connectionHint.textContent = '⚠️ Code already in use, try generating a new one';
+          }
+        }
+        isConnecting = false;
       });
+
+      // Handle incoming calls
+      myPeer.on('call', (call) => {
+        if (partnerStream) {
+          try { call.answer(partnerStream); } catch(e) {}
+        } else {
+          window._pendingCall = call;
+        }
+      });
+
+      // Cleanup if not connected after 15 seconds
+      setTimeout(() => {
+        if (!connectionEstablished && !isHosting) {
+          setStatus('Connection timeout - try again', 'error');
+          isConnecting = false;
+          cleanupPeer();
+          connectionHint.textContent = '⏰ Connection timed out. Try generating a new code.';
+        }
+      }, 15000);
     }
 
     function onConnected(conn) {
       connected = true;
+      isConnecting = false;
       takeBtn.disabled = !cameraReady;
-      if (cameraReady) takeBtn.textContent = 'Capture first frame';
+      if (cameraReady) {
+        takeBtn.textContent = 'Capture first frame';
+        setStatus('Connected! Ready to capture 📸', 'live');
+      }
       idleNote.style.display = 'none';
+      connectionHint.textContent = '✅ Connected! Both users can now take photos';
+      
+      // Handle incoming video stream
       if (streamObj) {
         try {
           const call = myPeer.call(partnerPeerId, streamObj);
@@ -749,27 +872,35 @@
             partnerVideo.srcObject = remote;
             partnerPreview.style.display = 'block';
           });
-        } catch(e) { console.warn('Call error:', e); }
+        } catch(e) { 
+          console.warn('Call error:', e);
+          // Try to answer pending call
+          if (window._pendingCall && streamObj) {
+            try {
+              window._pendingCall.answer(streamObj);
+              window._pendingCall.on('stream', (remote) => {
+                partnerStream = remote;
+                partnerVideo.srcObject = remote;
+                partnerPreview.style.display = 'block';
+              });
+              window._pendingCall = null;
+            } catch(e2) { console.warn('Pending call error:', e2); }
+          }
+        }
       }
-      if (window._pendingCall && streamObj) {
-        try {
-          window._pendingCall.answer(streamObj);
-          window._pendingCall.on('stream', (remote) => {
-            partnerStream = remote;
-            partnerVideo.srcObject = remote;
-            partnerPreview.style.display = 'block';
-          });
-          window._pendingCall = null;
-        } catch(e) { console.warn('Pending call error:', e); }
-      }
+
       conn.on('data', (data) => {
         if (data.type === 'stage') {
-          setStatus('Partner captured their first frame', true);
+          setStatus('Partner captured their first frame', 'live');
         } else if (data.type === 'done') {
-          setStatus('Partner finished their strip', true);
+          setStatus('Partner finished their strip 🎉', 'live');
         }
       });
-      if (isHost) { conn.send({ type: 'hello' }); }
+
+      if (isHost) { 
+        try { conn.send({ type: 'hello' }); } catch(e) {}
+      }
+      
       if (cameraReady) {
         takeBtn.disabled = false;
         takeBtn.textContent = 'Capture first frame';
@@ -778,7 +909,13 @@
     }
 
     function sendMessage(msg) {
-      if (peerConn && peerConn.open) { peerConn.send(msg); }
+      if (peerConn && peerConn.open) {
+        try { 
+          peerConn.send(msg); 
+        } catch(e) {
+          console.warn('Send error:', e);
+        }
+      }
     }
 
     function resetBooth() {
@@ -794,35 +931,59 @@
       partnerPreview.style.display = 'block';
       if (partnerStream) partnerVideo.srcObject = partnerStream;
       takeBtn.disabled = !connected || !cameraReady;
-      setStatus('New strip — ready to capture', true);
+      setStatus('New strip — ready to capture', 'live');
+      connectionHint.textContent = '✅ Ready! Take your photos together!';
     }
 
     function init() {
       setupCamera();
+      
       generateBtn.addEventListener('click', () => {
         const newCode = generateCode();
         roomInput.value = newCode;
         connectToRoom(newCode);
       });
+      
       joinBtn.addEventListener('click', () => {
         const code = roomInput.value.trim().toUpperCase();
-        if (!code) { setStatus('Please enter a code', false); return; }
+        if (!code) { 
+          setStatus('Please enter a code', 'error');
+          connectionHint.textContent = '⚠️ Enter the code your partner generated';
+          return; 
+        }
         connectToRoom(code);
       });
+      
       roomInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') { joinBtn.click(); }
       });
+      
       takeBtn.addEventListener('click', () => {
-        if (!connected) { setStatus('Connect with your partner first', false); return; }
-        if (!cameraReady) { setStatus('Camera loading…', false); return; }
-        if (photoStage >= 2) { resetBooth(); return; }
+        if (!connected) { 
+          setStatus('Connect with your partner first', 'error');
+          connectionHint.textContent = '🔗 Generate or enter a code to connect';
+          return; 
+        }
+        if (!cameraReady) { 
+          setStatus('Camera loading…', 'error');
+          return; 
+        }
+        if (photoStage >= 2) { 
+          resetBooth(); 
+          return; 
+        }
         takeBtn.disabled = true;
         startCountdown(capturePhoto);
       });
+      
       downloadBtn.addEventListener('click', downloadPhoto);
+      
       ctx.fillStyle = '#0c0b0a';
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
-      setStatus('Generate a code or enter one to connect', false);
+      setStatus('Generate a code or enter one to connect', 'error');
+      
+      // Help text
+      connectionHint.textContent = '💡 One person clicks "Generate", the other enters the code and clicks "Join"';
     }
 
     if (document.readyState === 'loading') {
