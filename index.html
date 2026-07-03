@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Duo Booth · studio photobooth</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    :root {
+      --ink: #14120f;
+      --charcoal: #0c0b0a;
+      --panel: #17140f;
+      --panel-2: #1e1a13;
+      --paper: #f7f1e6;
+      --paper-dim: #ece3d2;
+      --brass: #c8a15c;
+      --brass-dim: #8d7040;
+      --brass-line: rgba(200,161,92,0.28);
+      --ok: #9caf88;
+      --shadow: rgba(0,0,0,0.6);
+    }
+    html, body { height: 100%; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(1100px 600px at 50% -10%, #1a160f 0%, var(--charcoal) 60%), var(--charcoal);
+      color: var(--paper);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 1.8rem 1rem 2.2rem;
+      -webkit-font-smoothing: antialiased;
+    }
+    .stage {
+      width: 100%;
+      max-width: 580px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      animation: riseIn .8s cubic-bezier(.16,1,.3,1) both;
+    }
+    @keyframes riseIn {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: none; }
+    }
+    .masthead {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+      padding: 0 0.1rem;
+    }
+    .masthead h1 {
+      font-family: 'Fraunces', serif;
+      font-weight: 500;
+      font-size: 1.6rem;
+      letter-spacing: 0.02em;
+      color: var(--paper);
+    }
+    .masthead h1 em {
+      font-style: italic;
+      font-weight: 300;
+      color: var(--brass);
+    }
+    .masthead .tag {
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--brass-dim);
+      opacity: 0.8;
+    }
+    .connect-card {
+      width: 100%;
+      background: linear-gradient(160deg, var(--panel-2), var(--panel));
+      border: 1px solid var(--brass-line);
+      border-radius: 18px;
+      padding: 1rem 1.2rem;
+      margin-bottom: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      box-shadow: 0 2px 0 rgba(255,255,255,0.02) inset, 0 20px 40px rgba(0,0,0,0.5);
+    }
+    .connect-row {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .connect-card label {
+      font-size: 0.7rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--brass-dim);
+      display: flex;
+      align-items: center;
+      padding-right: 0.2rem;
+    }
+    .connect-card input {
+      flex: 1 1 120px;
+      font-family: 'Inter', sans-serif;
+      background: var(--charcoal);
+      border: 1px solid var(--brass-line);
+      border-radius: 10px;
+      padding: 0.6rem 0.9rem;
+      color: var(--paper);
+      font-size: 0.9rem;
+      letter-spacing: 0.05em;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      min-width: 0;
+    }
+    .connect-card input::placeholder { color: #6b6152; }
+    .connect-card input:focus {
+      border-color: var(--brass);
+      box-shadow: 0 0 0 3px rgba(200,161,92,0.15);
+    }
+    .btn-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+    button {
+      font-family: 'Inter', sans-serif;
+      font-weight: 500;
+      font-size: 0.85rem;
+      letter-spacing: 0.03em;
+      padding: 0.6rem 1.2rem;
+      border-radius: 10px;
+      border: 1px solid var(--brass-line);
+      background: transparent;
+      color: var(--paper);
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.15s ease, border-color 0.2s, background 0.2s, box-shadow 0.2s;
+      white-space: nowrap;
+    }
+    button::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--brass);
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: -1;
+    }
+    button:hover:not(:disabled) { border-color: var(--brass); transform: translateY(-1px); }
+    button:hover:not(:disabled)::after { opacity: 0.08; }
+    button:active:not(:disabled) { transform: translateY(0) scale(0.97); }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+    #generateBtn { border-color: var(--brass); color: var(--brass); }
+    .code-display {
+      display: none;
+      align-self: flex-start;
+      font-family: 'Fraunces', serif;
+      font-size: 1.4rem;
+      letter-spacing: 0.16em;
+      color: var(--brass);
+      background: var(--charcoal);
+      border: 1px dashed var(--brass);
+      padding: 0.25rem 1rem;
+      border-radius: 10px;
+    }
+    .status {
+      font-size: 0.78rem;
+      color: #b8ac96;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding-top: 0.1rem;
+    }
+    .status .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--brass-dim);
+      flex: none;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    .status.live .dot {
+      background: var(--ok);
+      box-shadow: 0 0 0 4px rgba(156,175,136,0.2);
+      animation: pulseDot 1.8s ease-in-out infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { box-shadow: 0 0 0 4px rgba(156,175,136,0.2); }
+      50% { box-shadow: 0 0 0 8px rgba(156,175,136,0.04); }
+    }
+    .booth {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 588 / 735;
+      background: var(--charcoal);
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid var(--brass-line);
+      box-shadow: 0 30px 60px rgba(0,0,0,0.6), 0 0 0 6px var(--panel);
+    }
+    .booth::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 70px rgba(0,0,0,0.6);
+      pointer-events: none;
+      z-index: 20;
+      border-radius: 24px;
+    }
+    #liveVideo {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      z-index: 1;
+      display: none;
+      background: var(--ink);
+      filter: saturate(0.92) contrast(1.02);
+    }
+    #liveVideo.active-half { border-bottom: 1px solid var(--brass-line); }
+    #finalCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: var(--ink);
+      position: relative;
+      z-index: 0;
+    }
+    #finalCanvas.developing {
+      animation: develop 1.2s cubic-bezier(.2,.8,.3,1) both;
+    }
+    @keyframes develop {
+      0% { filter: grayscale(1) contrast(1.3) brightness(0.6); opacity: 0.4; transform: scale(1.01); }
+      55% { filter: grayscale(0.3) contrast(1.1) brightness(0.85); opacity: 0.85; }
+      100% { filter: grayscale(0) contrast(1) brightness(1); opacity: 1; transform: none; }
+    }
+    .halfline {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      top: 50%;
+      height: 0;
+      border-top: 1px dashed rgba(247,241,230,0.15);
+      z-index: 6;
+      pointer-events: none;
+    }
+    .countdown {
+      position: absolute;
+      top: 1.2rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      width: 4.4rem;
+      height: 4.4rem;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .countdown svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+    .countdown circle {
+      fill: rgba(12,11,10,0.7);
+      stroke: var(--brass-line);
+      stroke-width: 3;
+    }
+    .countdown .ring {
+      fill: none;
+      stroke: var(--brass);
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-dasharray: 126;
+      stroke-dashoffset: 0;
+    }
+    .countdown span {
+      font-family: 'Fraunces', serif;
+      font-size: 1.7rem;
+      font-weight: 500;
+      color: var(--paper);
+      position: relative;
+      z-index: 1;
+    }
+    .flash {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      z-index: 50;
+      pointer-events: none;
+    }
+    .flash.fire { animation: flashFire .4s ease-out; }
+    @keyframes flashFire {
+      0% { opacity: 0; }
+      15% { opacity: 0.9; }
+      100% { opacity: 0; }
+    }
+    .partner-pip {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      width: 76px;
+      height: 96px;
+      border-radius: 10px;
+      border: 1px solid var(--brass);
+      box-shadow: 0 12px 28px rgba(0,0,0,0.5);
+      z-index: 15;
+      background: var(--ink);
+      overflow: hidden;
+      display: none;
+      opacity: 0;
+      animation: pipIn 0.4s ease both;
+    }
+    @keyframes pipIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .partner-pip video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .partner-pip .label {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      font-size: 0.5rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      text-align: center;
+      color: var(--brass);
+      background: linear-gradient(0deg, rgba(0,0,0,0.7), transparent);
+      padding: 0.3rem 0 0.2rem;
+    }
+    .idle-note {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+      color: #6f6656;
+      font-size: 0.8rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-align: center;
+      padding: 2rem;
+    }
+    .controls {
+      margin-top: 1.4rem;
+      display: flex;
+      gap: 0.9rem;
+      width: 100%;
+    }
+    #takePhoto {
+      flex: 1.4;
+      background: var(--brass);
+      color: var(--ink);
+      border-color: var(--brass);
+      font-weight: 600;
+      padding: 0.75rem 1rem;
+    }
+    #takePhoto:hover:not(:disabled) { background: #d8b06c; }
+    #takePhoto::after { display: none; }
+    #downloadBtn { flex: 1; }
+    .footnote {
+      margin-top: 1.4rem;
+      font-size: 0.65rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #6f6656;
+      text-align: center;
+      opacity: 0.7;
+    }
+    @media (max-width: 480px) {
+      .masthead h1 { font-size: 1.3rem; }
+      .connect-row { flex-direction: column; align-items: stretch; }
+      .connect-card label { padding: 0; }
+      .btn-row { width: 100%; }
+      .btn-row button { flex: 1; }
+      .code-display { align-self: stretch; text-align: center; }
+      .countdown { width: 3.6rem; height: 3.6rem; }
+      .countdown span { font-size: 1.3rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="stage">
+  <div class="masthead">
+    <h1>Duo <em>Booth</em></h1>
+    <span class="tag">two frames · one strip</span>
+  </div>
+
+  <div class="connect-card" id="connectPanel">
+    <div class="connect-row">
+      <label for="roomCode">Code</label>
+      <input type="text" id="roomCode" placeholder="Enter code" maxlength="12">
+      <div class="btn-row">
+        <button id="joinBtn">Join</button>
+        <button id="generateBtn">Generate</button>
+      </div>
+    </div>
+    <div class="code-display" id="codeDisplay"></div>
+    <div class="status" id="statusMsg"><span class="dot"></span><span class="statustext">Generate a code or enter one to connect</span></div>
+  </div>
+
+  <div class="booth" id="boothContainer">
+    <video id="liveVideo" autoplay playsinline muted></video>
+    <canvas id="finalCanvas" width="1176" height="1470"></canvas>
+    <div class="halfline"></div>
+    <div class="idle-note" id="idleNote">Waiting for camera &amp; connection</div>
+    <div class="countdown" id="countdownTimer">
+      <svg viewBox="0 0 46 46">
+        <circle cx="23" cy="23" r="20"></circle>
+        <circle class="ring" id="ringPath" cx="23" cy="23" r="20"></circle>
+      </svg>
+      <span id="countdownNum">3</span>
+    </div>
+    <div class="flash" id="flashEl"></div>
+    <div class="partner-pip" id="partnerPreview">
+      <video id="partnerVideo" autoplay playsinline muted></video>
+      <div class="label">Partner</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="takePhoto" disabled>Connect to begin</button>
+    <button id="downloadBtn" disabled>Download</button>
+  </div>
+  <div class="footnote">Studio session · saved locally · no upload</div>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js">
+</script>
+<script>
+  (function() {
+    "use strict";
+    const video = document.getElementById('liveVideo');
+    const canvas = document.getElementById('finalCanvas');
+    const ctx = canvas.getContext('2d');
+    const takeBtn = document.getElementById('takePhoto');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const countdownEl = document.getElementById('countdownTimer');
+    const countdownNum = document.getElementById('countdownNum');
+    const ringPath = document.getElementById('ringPath');
+    const flashEl = document.getElementById('flashEl');
+    const partnerPreview = document.getElementById('partnerPreview');
+    const partnerVideo = document.getElementById('partnerVideo');
+    const roomInput = document.getElementById('roomCode');
+    const joinBtn = document.getElementById('joinBtn');
+    const generateBtn = document.getElementById('generateBtn');
+    const statusMsg = document.getElementById('statusMsg');
+    const statusText = statusMsg.querySelector('.statustext');
+    const codeDisplay = document.getElementById('codeDisplay');
+    const idleNote = document.getElementById('idleNote');
+
+    const WIDTH = 1176, HEIGHT = 1470, HALF = HEIGHT / 2;
+    const RING_LEN = 126;
+    let photoStage = 0;
+    let cameraReady = false;
+    let streamObj = null;
+    let myPeer = null;
+    let partnerPeerId = null;
+    let connected = false;
+    let partnerStream = null;
+    let isHost = false;
+    let peerConn = null;
+    let currentRoomCode = '';
+
+    function setStatus(text, live) {
+      statusText.textContent = text;
+      statusMsg.classList.toggle('live', !!live);
+    }
+
+    function setupCamera() {
+      navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: "user" },
+        audio: false
+      })
+      .then(stream => {
+        streamObj = stream;
+        video.srcObject = stream;
+        return video.play();
+      })
+      .then(() => {
+        cameraReady = true;
+        moveVideoToHalf(0);
+        takeBtn.disabled = !connected;
+        if (connected) takeBtn.textContent = 'Capture first frame';
+        idleNote.style.display = 'none';
+        setStatus('Camera ready' + (connected ? ' · connected' : ''), connected);
+      })
+      .catch(err => {
+        idleNote.textContent = 'Camera access needed';
+        console.warn(err);
+        cameraReady = true;
+        takeBtn.disabled = !connected;
+        setStatus('Camera unavailable', false);
+      });
+    }
+
+    function moveVideoToHalf(index) {
+      video.style.display = 'block';
+      video.classList.add('active-half');
+      video.style.top = index === 0 ? '0' : '50%';
+      video.style.left = '0';
+      video.style.width = '100%';
+      video.style.height = '50%';
+      video.style.transform = 'scaleX(-1)';
+    }
+
+    function startCountdown(callback) {
+      let count = 3;
+      countdownEl.style.display = 'flex';
+      countdownNum.textContent = count;
+      ringPath.style.transition = 'none';
+      ringPath.style.strokeDashoffset = 0;
+      void ringPath.getBoundingClientRect();
+      const tick = () => {
+        ringPath.style.transition = 'stroke-dashoffset 0.86s linear';
+        ringPath.style.strokeDashoffset = RING_LEN;
+      };
+      requestAnimationFrame(tick);
+      const intervalId = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownNum.textContent = count;
+          ringPath.style.transition = 'none';
+          ringPath.style.strokeDashoffset = 0;
+          void ringPath.getBoundingClientRect();
+          requestAnimationFrame(tick);
+        } else {
+          clearInterval(intervalId);
+          countdownEl.style.display = 'none';
+          callback();
+        }
+      }, 900);
+    }
+
+    function fireFlash() {
+      flashEl.classList.remove('fire');
+      void flashEl.getBoundingClientRect();
+      flashEl.classList.add('fire');
+    }
+
+    function capturePhoto() {
+      if (!cameraReady || photoStage >= 2 || !connected) return;
+      fireFlash();
+      const yOffset = photoStage === 0 ? 0 : HALF;
+      const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+      const targetAspect = WIDTH / HALF;
+      const va = vw / vh;
+      let sx, sy, sw, sh;
+      if (va > targetAspect) {
+        sh = vh; sw = vh * targetAspect; sx = (vw - sw) / 2; sy = 0;
+      } else {
+        sw = vw; sh = vw / targetAspect; sx = 0; sy = (vh - sh) / 2;
+      }
+      ctx.save();
+      ctx.translate(WIDTH, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, sx, sy, sw, sh, 0, yOffset, WIDTH, HALF);
+      ctx.restore();
+      photoStage++;
+      if (photoStage === 1) {
+        moveVideoToHalf(1);
+        takeBtn.disabled = false;
+        takeBtn.textContent = 'Capture second frame';
+        sendMessage({ type: 'stage', stage: 1 });
+        setStatus('First frame captured · capture second', true);
+      } else if (photoStage === 2) {
+        finalizePhotoStrip();
+        sendMessage({ type: 'done' });
+      }
+    }
+
+    function finalizePhotoStrip() {
+      video.style.display = 'none';
+      takeBtn.disabled = true;
+      takeBtn.textContent = 'Session complete';
+      drawStudioFrame(ctx, WIDTH, HEIGHT);
+      canvas.classList.remove('developing');
+      void canvas.getBoundingClientRect();
+      canvas.classList.add('developing');
+      downloadBtn.disabled = false;
+      try { localStorage.setItem('photoStrip', canvas.toDataURL('image/png')); } catch(e) {}
+      partnerPreview.style.display = 'none';
+      setStatus('Strip ready — download', true);
+    }
+
+    function drawStudioFrame(context, w, h) {
+      const margin = 22, radius = 20;
+      context.save();
+      context.fillStyle = '#0c0b0a';
+      context.fillRect(0, 0, w, h);
+      const x = margin, y = margin, rectW = w - margin * 2, rectH = h - margin * 2;
+      context.shadowColor = 'rgba(0,0,0,0.45)';
+      context.shadowBlur = 30;
+      context.shadowOffsetY = 6;
+      context.beginPath();
+      context.moveTo(x + radius, y);
+      context.arcTo(x + rectW, y, x + rectW, y + rectH, radius);
+      context.arcTo(x + rectW, y + rectH, x, y + rectH, radius);
+      context.arcTo(x, y + rectH, x, y, radius);
+      context.arcTo(x, y, x + rectW, y, radius);
+      context.closePath();
+      context.fillStyle = '#f7f1e6';
+      context.fill();
+      context.shadowBlur = 0;
+      context.beginPath();
+      context.moveTo(38, HALF);
+      context.lineTo(w - 38, HALF);
+      context.strokeStyle = 'rgba(20,18,15,0.22)';
+      context.lineWidth = 2;
+      context.setLineDash([2, 10]);
+      context.lineCap = 'round';
+      context.stroke();
+      context.setLineDash([]);
+      context.strokeStyle = 'rgba(200,161,92,0.55)';
+      context.lineWidth = 1.5;
+      context.strokeRect(x + 10, y + 10, rectW - 20, rectH - 20);
+      context.font = '500 21px "Fraunces", serif';
+      context.fillStyle = '#8d7040';
+      context.textAlign = 'center';
+      context.fillText('DUO BOOTH · STUDIO SESSION', w/2, h - 42);
+      context.restore();
+    }
+
+    function downloadPhoto() {
+      if (photoStage < 2) return;
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'duo-booth-strip.png';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }, 'image/png');
+    }
+
+    function generateCode() {
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    function connectToRoom(code) {
+      if (!code || code.trim() === '') {
+        setStatus('Please enter or generate a code', false);
+        return;
+      }
+      const roomCode = code.trim().toUpperCase();
+      currentRoomCode = roomCode;
+      roomInput.value = roomCode;
+      if (myPeer) { myPeer.destroy(); myPeer = null; }
+      connected = false;
+      partnerStream = null;
+      partnerPreview.style.display = 'none';
+      setStatus('Connecting…', false);
+      codeDisplay.style.display = 'none';
+      takeBtn.disabled = true;
+      const randomSuffix = Math.random().toString(36).substring(2, 6);
+      const myId = 'pb-' + roomCode + '-' + randomSuffix;
+      myPeer = new Peer(myId, {
+        debug: 0,
+        config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
+      });
+      myPeer.on('open', (id) => {
+        setStatus('Network ready', false);
+        const hostId = 'pb-host-' + roomCode;
+        const conn = myPeer.connect(hostId, { reliable: true });
+        let hostFound = false;
+        conn.on('open', () => {
+          hostFound = true;
+          isHost = false;
+          partnerPeerId = hostId;
+          peerConn = conn;
+          onConnected(conn);
+          setStatus('Connected as guest', true);
+        });
+        conn.on('error', (err) => {
+          if (!hostFound) {
+            isHost = true;
+            setStatus(`Hosting room "${roomCode}" — share code`, false);
+            codeDisplay.textContent = roomCode;
+            codeDisplay.style.display = 'block';
+            myPeer.on('connection', (incomingConn) => {
+              if (incomingConn.peer === partnerPeerId) return;
+              partnerPeerId = incomingConn.peer;
+              peerConn = incomingConn;
+              onConnected(incomingConn);
+              setStatus('Partner joined', true);
+            });
+            myPeer.on('call', (call) => {
+              if (partnerStream) { call.answer(partnerStream); }
+              else { window._pendingCall = call; }
+            });
+          }
+        });
+        myPeer.on('call', (call) => {
+          if (partnerStream) { call.answer(partnerStream); }
+          else { window._pendingCall = call; }
+        });
+        setTimeout(() => {
+          if (!hostFound && !isHost) {
+            isHost = true;
+            setStatus(`Hosting room "${roomCode}" — share code`, false);
+            codeDisplay.textContent = roomCode;
+            codeDisplay.style.display = 'block';
+            myPeer.on('connection', (incomingConn) => {
+              if (incomingConn.peer === partnerPeerId) return;
+              partnerPeerId = incomingConn.peer;
+              peerConn = incomingConn;
+              onConnected(incomingConn);
+              setStatus('Partner joined', true);
+            });
+            myPeer.on('call', (call) => {
+              if (partnerStream) { call.answer(partnerStream); }
+              else { window._pendingCall = call; }
+            });
+          }
+        }, 4000);
+      });
+      myPeer.on('error', (err) => {
+        setStatus('Error: ' + err.message, false);
+        console.warn('Peer error:', err);
+      });
+    }
+
+    function onConnected(conn) {
+      connected = true;
+      takeBtn.disabled = !cameraReady;
+      if (cameraReady) takeBtn.textContent = 'Capture first frame';
+      idleNote.style.display = 'none';
+      if (streamObj) {
+        try {
+          const call = myPeer.call(partnerPeerId, streamObj);
+          call.on('stream', (remote) => {
+            partnerStream = remote;
+            partnerVideo.srcObject = remote;
+            partnerPreview.style.display = 'block';
+          });
+        } catch(e) { console.warn('Call error:', e); }
+      }
+      if (window._pendingCall && streamObj) {
+        try {
+          window._pendingCall.answer(streamObj);
+          window._pendingCall.on('stream', (remote) => {
+            partnerStream = remote;
+            partnerVideo.srcObject = remote;
+            partnerPreview.style.display = 'block';
+          });
+          window._pendingCall = null;
+        } catch(e) { console.warn('Pending call error:', e); }
+      }
+      conn.on('data', (data) => {
+        if (data.type === 'stage') {
+          setStatus('Partner captured their first frame', true);
+        } else if (data.type === 'done') {
+          setStatus('Partner finished their strip', true);
+        }
+      });
+      if (isHost) { conn.send({ type: 'hello' }); }
+      if (cameraReady) {
+        takeBtn.disabled = false;
+        takeBtn.textContent = 'Capture first frame';
+      }
+      codeDisplay.style.display = 'none';
+    }
+
+    function sendMessage(msg) {
+      if (peerConn && peerConn.open) { peerConn.send(msg); }
+    }
+
+    function resetBooth() {
+      photoStage = 0;
+      canvas.classList.remove('developing');
+      ctx.clearRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = '#0c0b0a';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      moveVideoToHalf(0);
+      takeBtn.textContent = 'Capture first frame';
+      downloadBtn.disabled = true;
+      video.style.display = 'block';
+      partnerPreview.style.display = 'block';
+      if (partnerStream) partnerVideo.srcObject = partnerStream;
+      takeBtn.disabled = !connected || !cameraReady;
+      setStatus('New strip — ready to capture', true);
+    }
+
+    function init() {
+      setupCamera();
+      generateBtn.addEventListener('click', () => {
+        const newCode = generateCode();
+        roomInput.value = newCode;
+        connectToRoom(newCode);
+      });
+      joinBtn.addEventListener('click', () => {
+        const code = roomInput.value.trim().toUpperCase();
+        if (!code) { setStatus('Please enter a code', false); return; }
+        connectToRoom(code);
+      });
+      roomInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') { joinBtn.click(); }
+      });
+      takeBtn.addEventListener('click', () => {
+        if (!connected) { setStatus('Connect with your partner first', false); return; }
+        if (!cameraReady) { setStatus('Camera loading…', false); return; }
+        if (photoStage >= 2) { resetBooth(); return; }
+        takeBtn.disabled = true;
+        startCountdown(capturePhoto);
+      });
+      downloadBtn.addEventListener('click', downloadPhoto);
+      ctx.fillStyle = '#0c0b0a';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      setStatus('Generate a code or enter one to connect', false);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else { init(); }
+  })();
+</script>
+</body>
+</html>
